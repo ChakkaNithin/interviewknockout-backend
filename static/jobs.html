@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Search — Owner Tools</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50">
+  <nav class="bg-white border-b border-slate-100 px-6 py-4 flex items-center gap-4">
+    <a href="/tools/" class="text-slate-400 hover:text-slate-700 text-sm">← Tools Hub</a>
+    <span class="text-slate-200">|</span>
+    <span class="font-bold text-slate-900">Job Search</span>
+  </nav>
+
+  <div class="max-w-4xl mx-auto px-4 py-10">
+    <!-- Form -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-8 mb-8 shadow-sm">
+      <h1 class="text-2xl font-extrabold text-slate-900 mb-1">Job Search</h1>
+      <p class="text-slate-500 text-sm mb-6">Search for curated job matches by role, location, and filters.</p>
+
+      <form id="jobForm" class="space-y-5">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Job Title / Role <span class="text-red-400">*</span></label>
+            <input id="searchTerm" type="text" required placeholder="e.g. Software Engineer, Data Analyst"
+              class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#4F8EF7] focus:ring-2 focus:ring-[#4F8EF7]/10 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Location</label>
+            <input id="location" type="text" placeholder="e.g. Bangalore, Remote, USA"
+              class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#4F8EF7] focus:ring-2 focus:ring-[#4F8EF7]/10 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Results</label>
+            <select id="resultsCount"
+              class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#4F8EF7] text-sm bg-white">
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="40">40</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Posted Within</label>
+            <select id="hoursOld"
+              class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#4F8EF7] text-sm bg-white">
+              <option value="24">24 hours</option>
+              <option value="72" selected>3 days</option>
+              <option value="168">1 week</option>
+              <option value="720">30 days</option>
+            </select>
+          </div>
+          <div class="flex items-end pb-3">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="isRemote" type="checkbox" class="w-4 h-4 accent-[#4F8EF7]" />
+              <span class="text-sm font-semibold text-slate-700">Remote only</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1.5">Skills / Technologies <span class="text-slate-400 font-normal">(comma-separated, optional)</span></label>
+          <input id="technologies" type="text" placeholder="e.g. Python, React, AWS"
+            class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#4F8EF7] focus:ring-2 focus:ring-[#4F8EF7]/10 text-sm" />
+        </div>
+
+        <button type="submit" id="submitBtn"
+          class="w-full py-3 bg-[#4F8EF7] hover:bg-[#3b7de8] text-white rounded-xl font-bold text-sm transition-colors disabled:opacity-50">
+          Search Jobs
+        </button>
+      </form>
+    </div>
+
+    <!-- Loading -->
+    <div id="loadingEl" class="hidden text-center py-12">
+      <div class="w-10 h-10 border-4 border-slate-200 border-t-[#4F8EF7] rounded-full animate-spin mx-auto mb-3"></div>
+      <p class="text-slate-500 text-sm">Searching jobs... this may take 15–30 seconds.</p>
+    </div>
+
+    <!-- Error -->
+    <div id="errorEl" class="hidden bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 mb-6"></div>
+
+    <!-- Results -->
+    <div id="resultsHeader" class="hidden flex items-center justify-between mb-4">
+      <h2 class="font-bold text-slate-900" id="resultsCount">Jobs Found</h2>
+    </div>
+    <div id="jobsList" class="space-y-4"></div>
+  </div>
+
+  <script>
+    document.getElementById('jobForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const term = document.getElementById('searchTerm').value.trim();
+      if (!term) return;
+
+      setLoading(true);
+      document.getElementById('jobsList').innerHTML = '';
+      document.getElementById('resultsHeader').classList.add('hidden');
+      document.getElementById('errorEl').classList.add('hidden');
+
+      const techRaw = document.getElementById('technologies').value.trim();
+      const techList = techRaw ? techRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+      const payload = {
+        search_term: term,
+        location: document.getElementById('location').value.trim() || null,
+        hours_old: parseInt(document.getElementById('hoursOld').value),
+        is_remote: document.getElementById('isRemote').checked,
+        results_per_page: parseInt(document.getElementById('resultsCount').value),
+        technologies: techList,
+      };
+
+      try {
+        const res = await fetch('/api/jobs/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Search failed');
+        showResults(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    function setLoading(on) {
+      document.getElementById('loadingEl').classList.toggle('hidden', !on);
+      document.getElementById('submitBtn').disabled = on;
+      document.getElementById('submitBtn').textContent = on ? 'Searching...' : 'Search Jobs';
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errorEl');
+      el.textContent = 'Error: ' + msg;
+      el.classList.remove('hidden');
+    }
+
+    function showResults(data) {
+      const jobs = data.jobs || [];
+      document.getElementById('resultsCount').textContent = `${jobs.length} Jobs Found`;
+      document.getElementById('resultsHeader').classList.remove('hidden');
+
+      const list = document.getElementById('jobsList');
+      if (!jobs.length) {
+        list.innerHTML = '<div class="text-center text-slate-400 py-10">No jobs found. Try a different search term or location.</div>';
+        return;
+      }
+
+      jobs.forEach(j => {
+        const posted = j.date_posted ? new Date(j.date_posted).toLocaleDateString() : '';
+        const salary = [j.min_amount, j.max_amount].filter(Boolean)
+          .map(n => '₹' + Number(n).toLocaleString()).join(' – ');
+
+        list.innerHTML += `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow">
+            <div class="flex items-start justify-between gap-4">
+              <div class="flex-1 min-w-0">
+                <h3 class="font-bold text-slate-900 text-base mb-0.5 truncate">${escape(j.title || '')}</h3>
+                <div class="text-sm text-slate-500 mb-2">${escape(j.company || '')}${j.location ? ' · ' + escape(j.location) : ''}</div>
+                <div class="flex flex-wrap gap-2 mb-3">
+                  ${j.job_type ? `<span class="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#4F8EF7] text-xs font-semibold">${j.job_type}</span>` : ''}
+                  ${j.is_remote ? '<span class="px-2 py-0.5 rounded-full bg-[#E8F5F0] text-[#0D6B4F] text-xs font-semibold">Remote</span>' : ''}
+                  ${salary ? `<span class="px-2 py-0.5 rounded-full bg-[#F3E8FF] text-[#7C3AED] text-xs font-semibold">${salary}</span>` : ''}
+                  ${posted ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-xs">${posted}</span>` : ''}
+                </div>
+                ${j.description ? `<p class="text-xs text-slate-500 leading-relaxed line-clamp-2">${escape(j.description).substring(0, 200)}...</p>` : ''}
+              </div>
+              ${j.job_url ? `
+                <a href="${j.job_url}" target="_blank" rel="noopener noreferrer"
+                  class="flex-shrink-0 px-4 py-2 bg-[#4F8EF7] hover:bg-[#3b7de8] text-white rounded-xl text-sm font-bold transition-colors">
+                  Apply
+                </a>` : ''}
+            </div>
+          </div>`;
+      });
+    }
+
+    function escape(str) {
+      return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+  </script>
+</body>
+</html>
